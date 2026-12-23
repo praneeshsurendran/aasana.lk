@@ -1,0 +1,74 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: aasana-booking-service
+  profiles:
+    default: aws
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWKS_URI:${JWT_ISSUER}/.well-known/jwks.json}
+          jws-algorithms: RS256
+  datasource:
+    url: ${BOOKING_DB_URL}
+    username: ${BOOKING_DB_USERNAME}
+    password: ${BOOKING_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  mvc:
+    problemdetails:
+      enabled: true
+  task:
+    scheduling:
+      pool:
+        size: 2
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics
+
+logging:
+  structured:
+    format:
+      console: ecs
+
+app:
+  security:
+    expected-issuer: ${JWT_ISSUER}
+
+aasana:
+  auth:
+    audience: ${JWT_AUDIENCE:aasana-api}
+  booking:
+    idempotency-table: ${IDEMPOTENCY_KEYS_TABLE:idempotency_keys}
+    inventory-url: ${SEAT_INVENTORY_BASE_URL}
+    inventory-token: ${BOOKING_INVENTORY_TOKEN:}
+    transport: ${BOOKING_EVENT_TRANSPORT:eventbridge}
+    bus: ${BOOKING_EVENT_BUS_NAME:aasana}
+    queue-url: ${BOOKING_EVENTS_QUEUE_URL:}
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      seatInventory:
+        sliding-window-size: 20
+        minimum-number-of-calls: 20
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 15s
+        ignore-exceptions:
+          - lk.aasana.booking.client.InventoryRejectedException
+  retry:
+    instances:
+      seatInventory:
+        max-attempts: 3
+        retry-exceptions:
+          - lk.aasana.booking.client.InventoryUnavailableException

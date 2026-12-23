@@ -1,0 +1,57 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: aasana-event-catalog-service
+  profiles:
+    default: aws
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWKS_URI:${JWT_ISSUER}/.well-known/jwks.json}
+          jws-algorithms: RS256
+  datasource:
+    url: ${EVENT_DB_URL}
+    username: ${EVENT_DB_USERNAME}
+    password: ${EVENT_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.query.fail_on_pagination_over_collection_fetch: true
+  data:
+    redis:
+      connect-timeout: 250ms
+      timeout: 250ms
+      repositories:
+        enabled: false
+  mvc:
+    problemdetails:
+      enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics
+  health:
+    redis:
+      enabled: false
+
+logging:
+  structured:
+    format:
+      console: ecs
+
+app:
+  security:
+    expected-issuer: ${JWT_ISSUER}
+
+aasana:
+  auth:
+    audience: ${JWT_AUDIENCE:aasana-api}

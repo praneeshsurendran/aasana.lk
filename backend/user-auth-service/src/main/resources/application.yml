@@ -1,0 +1,41 @@
+server:
+  port: 8085
+
+spring:
+  application:
+    name: aasana-user-auth-service
+  profiles:
+    default: aws
+  datasource:
+    url: ${USER_DB_URL}
+    username: ${USER_DB_USERNAME}
+    password: ${USER_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  mvc:
+    problemdetails:
+      enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics
+
+logging:
+  structured:
+    format:
+      console: ecs
+
+aasana:
+  auth:
+    issuer: ${JWT_ISSUER}
+    audience: ${JWT_AUDIENCE:aasana-api}
+    public-jwks-uri: ${JWT_PUBLIC_JWKS_URI:${JWT_ISSUER}/.well-known/jwks.json}
+    private-key: ${JWT_PRIVATE_KEY:}
+    public-key: ${JWT_PUBLIC_KEY:}
+    google-client-id: ${GOOGLE_CLIENT_ID:}

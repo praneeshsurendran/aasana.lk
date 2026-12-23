@@ -1,0 +1,9 @@
+# Patterns are relative to the backend/ build context.
+.git
+.env
+.env.*
+**/.env
+**/.env.*
+**/target
+**/__pycache__
+**/.venv

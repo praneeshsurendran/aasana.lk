@@ -1,0 +1,9 @@
+# Shared Maven and test-runner outputs
+/target/
+/common-contracts/target/
+__pycache__/
+.venv/
+
+# Ignore legacy backend-level environment files.
+/.env
+/.env.*

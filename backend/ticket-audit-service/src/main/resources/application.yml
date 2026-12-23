@@ -1,0 +1,49 @@
+server:
+  port: 8084
+
+spring:
+  application:
+    name: aasana-ticket-audit-service
+  profiles:
+    default: aws
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWKS_URI:${JWT_ISSUER}/.well-known/jwks.json}
+          jws-algorithms: RS256
+  datasource:
+    url: ${TICKET_AUDIT_DB_URL}
+    username: ${TICKET_AUDIT_DB_USERNAME}
+    password: ${TICKET_AUDIT_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  mvc:
+    problemdetails:
+      enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics
+
+logging:
+  structured:
+    format:
+      console: ecs
+
+app:
+  security:
+    expected-issuer: ${JWT_ISSUER}
+
+aasana:
+  auth:
+    audience: ${JWT_AUDIENCE:aasana-api}
+  audit:
+    booking-queue-url: ${BOOKING_EVENTS_QUEUE_URL}
+    dlq-url: ${BOOKING_DLQ_URL}
