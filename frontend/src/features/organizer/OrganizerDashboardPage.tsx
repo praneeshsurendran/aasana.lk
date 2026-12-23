@@ -51,7 +51,7 @@ function SeatSetup({ event, close }: { event: EventDetails; close: () => void })
 }
 export default function OrganizerDashboardPage() {
   const [page, setPage] = useState(0)
-  const events = useOrganizerEvents({ size: 100, page })
+  const events = useOrganizerEvents({ page, size: 20 })
   const [editing, setEditing] = useState<EventDetails | 'new' | null>(null)
   const [seating, setSeating] = useState<EventDetails | null>(null)
   const ownEvents = events.data?.content ?? []
@@ -68,7 +68,7 @@ export default function OrganizerDashboardPage() {
           <Button variant="outline" onClick={() => setSeating(event)}>Seating</Button>
           <Link className={buttonClass('secondary')} aria-label={`Sales for ${event.title}`} to={`/organizer/events/${event.id}/sales`}><ChartNoAxesCombined size={16} /> Sales</Link></div> },
       ]} />}
-    <Pagination page={page} total={events.data?.totalPages ?? 0} onChange={setPage} />
+    <Pagination result={events.data} busy={events.isPlaceholderData} onChange={setPage} label="Organizer event pages" />
     {editing && <EventFormModal event={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
     {seating && <SeatSetup event={seating} close={() => setSeating(null)} />}
   </>

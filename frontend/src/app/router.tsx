@@ -9,6 +9,7 @@ const Home = lazy(() => import('../features/attendee/HomePage'))
 const Details = lazy(() => import('../features/attendee/EventDetailsPage'))
 const Seats = lazy(() => import('../features/attendee/SeatSelectionPage'))
 const Checkout = lazy(() => import('../features/attendee/CheckoutPage'))
+const MyBookings = lazy(() => import('../features/attendee/MyBookingsPage'))
 const Tickets = lazy(() => import('../features/attendee/MyTicketsPage'))
 const Login = lazy(() => import('../features/auth/LoginPage'))
 const Register = lazy(() => import('../features/auth/RegisterPage'))
@@ -37,6 +38,7 @@ export const router = createBrowserRouter([{
     { element: <RoleGuard allowedRoles={['ROLE_ATTENDEE']} />, children: [
       { path: 'events/:id/checkout/:bookingId?', element: screen(<Checkout />) },
       { path: 'my-tickets', element: screen(<Tickets />) },
+      { path: 'my-bookings', element: screen(<MyBookings />) },
     ] },
     { element: <RoleGuard allowedRoles={['ROLE_ORGANIZER']} />, children: [{
       path: 'organizer', element: <DashboardLayout label="Organizer portal" links={[{ to: '/organizer', label: 'My events' }]} />,

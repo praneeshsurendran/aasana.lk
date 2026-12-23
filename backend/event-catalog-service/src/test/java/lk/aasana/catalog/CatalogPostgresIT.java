@@ -133,6 +133,35 @@ class CatalogPostgresIT {
     }
 
     @Test
+    void filtersCatalogAndVenueResultsBeforePaging() throws Exception {
+        String city = "Paging Test City " + UUID.randomUUID();
+        VenueResponse firstVenue = json.readValue(send(asOrganizer(post("/api/venues"), ORGANIZER),
+                new VenueRequest("A Hall", city, 300)).andExpect(status().isCreated()).andReturn().getResponse()
+                .getContentAsByteArray(), VenueResponse.class);
+        VenueResponse secondVenue = json.readValue(send(asOrganizer(post("/api/venues"), ORGANIZER),
+                new VenueRequest("B Hall", city, 300)).andExpect(status().isCreated()).andReturn().getResponse()
+                .getContentAsByteArray(), VenueResponse.class);
+        createEvent(event(firstVenue.id(), "Drama", "2030-06-01T18:00:00Z", EventStatus.PUBLISHED, List.of()));
+        createEvent(event(firstVenue.id(), "Football Live", "2030-06-02T18:00:00Z", EventStatus.PUBLISHED, List.of()));
+        EventResponse second = createEvent(event(secondVenue.id(), "Rugby Live", "2030-06-03T18:00:00Z",
+                EventStatus.PUBLISHED, List.of()));
+
+        mvc.perform(get("/api/events").param("search", city).param("category", "SPORTS")
+                        .param("status", "PUBLISHED").param("page", "1").param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.content[0].id").value(second.id().toString()))
+                .andExpect(jsonPath("$.content[0].category").value("SPORTS"));
+
+        mvc.perform(get("/api/venues").param("search", city).param("page", "1").param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.content[0].id").value(secondVenue.id().toString()));
+    }
+
+    @Test
     void enforcesOwnershipAndUpdatesNestedTiersWithPostCommitCacheEviction() throws Exception {
         VenueResponse venue = createVenue();
         EventRequest request = event(venue.id(), "Festival", "2030-06-01T18:00:00Z",

@@ -1,13 +1,12 @@
-import type { EventDetails } from '../types/event.types'
+import type { EventCategory, EventDetails } from '../types/event.types'
 import type { Category } from './constants'
 
+export const categoryLabels = {
+  CONCERTS: 'Concerts', THEATRE: 'Theatre', SPORTS: 'Sports', COMEDY: 'Comedy', FESTIVALS: 'Festivals', OTHER: 'All Events',
+} as const satisfies Record<EventCategory, Category>
+
 export function eventMedia(event: EventDetails) {
-  const title = event.title.toLowerCase()
-  const category: Category = /cricket|rugby|football|sport/.test(title) ? 'Sports'
-    : /theatre|dance|ballet|play/.test(title) ? 'Theatre'
-    : /festival/.test(title) ? 'Festivals'
-    : /comedy|stand.up/.test(title) ? 'Comedy'
-    : /concert|music|orchestra|live/.test(title) ? 'Concerts' : 'All Events'
+  const category = categoryLabels[event.category] ?? 'All Events'
   const image = `/events/event-${category === 'Sports' ? 3 : category === 'Theatre' ? 2 : category === 'Concerts' ? 0 : 1}.webp`
   return { category, image, hero: category === 'Concerts' || category === 'Festivals' ? '/events/colombo-live.webp' : image }
 }

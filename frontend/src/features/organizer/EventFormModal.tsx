@@ -3,15 +3,15 @@ import { Button } from '../../components/atoms/Button'
 import { Input } from '../../components/atoms/Input'
 import { FormField } from '../../components/molecules/FormField'
 import { Modal } from '../../components/molecules/Modal'
-import { useSaveEvent, useVenues } from '../../queries/useEventQueries'
+import { useSaveEvent } from '../../queries/useEventQueries'
 import type { EventDetails } from '../../types/event.types'
 import { eventSchema } from '../../utils/validators'
+import { VenuePicker } from './VenuePicker'
 import { TierPricingPanel, type EditableTier } from './TierPricingPanel'
 
 const sriLankaDateTime = (iso: string) => new Date(Date.parse(iso) + 330 * 60_000).toISOString().slice(0, 16)
 
 export function EventFormModal({ event, onClose }: { event?: EventDetails; onClose: () => void }) {
-  const venues = useVenues()
   const save = useSaveEvent()
   const [tiers, setTiers] = useState<EditableTier[]>(() => (event?.ticketTiers ?? []).map(tier => ({ ...tier, rowId: tier.id })))
   const [error, setError] = useState('')
@@ -33,9 +33,7 @@ export function EventFormModal({ event, onClose }: { event?: EventDetails; onClo
     <form className="form-stack" onSubmit={submit}>
       <FormField label="Event title"><Input name="title" defaultValue={event?.title} maxLength={200} required /></FormField>
       <FormField label="Description"><textarea className="field-input" name="description" maxLength={5000} defaultValue={event?.description ?? ''} rows={3} /></FormField>
-      <FormField label="Venue"><select className="field-input" name="venue" defaultValue={event?.venue.id ?? ''} required>
-        <option value="" disabled>Select a venue</option>{venues.data?.content.map(venue => <option key={venue.id} value={venue.id}>{venue.name} · {venue.city}</option>)}
-      </select></FormField>
+      <VenuePicker initial={event?.venue} />
       <div className="form-columns">
         <FormField label="Date and time · Sri Lanka"><Input type="datetime-local" name="eventDate" defaultValue={event && sriLankaDateTime(event.eventDate)} required /></FormField>
         <FormField label="Status"><select className="field-input" name="status" defaultValue={event?.status ?? 'DRAFT'}>
@@ -43,8 +41,8 @@ export function EventFormModal({ event, onClose }: { event?: EventDetails; onClo
         </select></FormField>
       </div>
       <TierPricingPanel tiers={tiers} onChange={setTiers} />
-      {(error || venues.isError) && <p className="error-box" role="alert">{error || venues.error?.message}</p>}
-      <Button type="submit" disabled={save.isPending || !venues.data?.content.length}>{save.isPending ? 'Saving…' : 'Save event'}</Button>
+      {error && <p className="error-box" role="alert">{error}</p>}
+      <Button type="submit" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save event'}</Button>
     </form>
   </Modal>
 }

@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -37,8 +38,9 @@ public class VenueController {
     @GetMapping
     @PreAuthorize("permitAll()")
     public PageResponse<VenueResponse> list(@RequestParam(defaultValue = "0") @Min(0) int page,
-                                            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-        return service.list(page, size);
+                                            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+                                            @RequestParam(required = false) @Size(max = 200) String search) {
+        return service.list(page, size, search);
     }
 
     @GetMapping("/{id}")

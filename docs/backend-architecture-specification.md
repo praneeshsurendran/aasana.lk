@@ -218,6 +218,8 @@ All 5 services share a single **Amazon RDS PostgreSQL** instance for staging cos
 
 **Organizer reporting.** Organizers list their own events through `GET /api/events/mine`. `GET /api/bookings/events/{eventId}/sales?days=30` verifies the caller against catalog ownership via `EVENT_CATALOG_BASE_URL` and reports up to 90 days of confirmed bookings. It returns daily totals, hour-of-day totals, and the peak individual hours by ticket volume and gross booking value. All buckets use Asia/Colombo. Existing confirmed bookings are backfilled from their confirmation outbox timestamps, with booking creation time as a fallback for rows missing a confirmation record.
 
+**Pagination.** Lists of events, owned events, venues, bookings, tickets, users, audit logs, and DLQ records accept zero-based `page` and a `size` up to 100. Responses carry `content`, `page`, `size`, `totalElements`, and `totalPages`. Catalog search matches event title, description, venue name, and venue city, with an optional category filter. Venue search matches name and city. Both searches run before pagination. Seat maps return the complete event layout for exact seat selection, and sales reports return a bounded set of date and hour buckets.
+
 ### C. Security Architecture
 
 * **Identity provider:** `user-auth-service` owns users and refresh credentials in `user_db`. Local registration assigns `ROLE_ATTENDEE` and BCrypt hashes passwords. Google sign-in verifies the Google ID token's signature, issuer, expiry, audience, verified email and subject. A previously linked Google subject identifies the account. Linking Google to an existing local account requires its current password in `existingPassword`.

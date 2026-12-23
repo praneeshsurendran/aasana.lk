@@ -185,6 +185,10 @@ frontend/
 
 The organizer portal lists events owned by the authenticated user through `GET /api/events/mine`. Each event has a sales dashboard backed by `GET /api/bookings/events/{eventId}/sales?days=30`. The dashboard charts daily ticket sales and gross booking value, shows the actual peak hours in Sri Lanka time, and reads current section occupancy from seat inventory.
 
+### Paginated lists
+
+The marketplace keeps the page, keyword, and category in the URL and resets to page one when a filter changes. The backend applies filters before pagination. The organizer venue picker searches page by page and keeps its selected venue when the result page changes. Organizer events, booking history, tickets, users, audit logs, and dead-letter records use the totals returned by their APIs.
+
 ## 5. Core Engineering Patterns & Edge-Case Handling
 
 ### A. Idempotent Checkout Flow

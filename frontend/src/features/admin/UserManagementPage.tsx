@@ -24,6 +24,6 @@ export default function UserManagementPage() {
         {assignable.map(role => <option key={role} value={role}>{roleNames[role]}</option>)}
       </select> },
     ]} />}
-    <Pagination page={page} total={users.data?.totalPages ?? 0} onChange={setPage} />
+    <Pagination result={users.data} busy={users.isPlaceholderData} onChange={setPage} label="User pages" />
   </>
 }

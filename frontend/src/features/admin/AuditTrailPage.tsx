@@ -25,14 +25,14 @@ export default function AuditTrailPage() {
       { label: 'Correlation ID', cell: row => <code>{row.correlationId}</code> },
       { label: 'Details', cell: row => <Button variant="outline" onClick={() => setLog(row)}>Inspect</Button> },
     ]} />}
-    <Pagination page={page} total={audit.data?.totalPages ?? 0} onChange={setPage} />
+    <Pagination result={audit.data} busy={audit.isPlaceholderData} onChange={setPage} label="Audit log pages" />
     <h2 className="dashboard-section-title">Dead-letter queue</h2>
     {dlq.isPending ? <Spinner /> : dlq.isError ? <p className="error-box" role="alert">{dlq.error.message}</p> : <DataTable rows={dlq.data.content} columns={[
       { label: 'Queue', cell: row => row.originalTopic }, { label: 'Reason', cell: row => row.errorReason },
       { label: 'Status', cell: row => <StatusPill status={row.status} /> },
       { label: 'Details', cell: row => <Button variant="outline" onClick={() => setSelected(row)}>Inspect</Button> },
     ]} />}
-    <Pagination page={dlqPage} total={dlq.data?.totalPages ?? 0} onChange={setDlqPage} />
+    <Pagination result={dlq.data} busy={dlq.isPlaceholderData} onChange={setDlqPage} label="Dead-letter queue pages" />
     {selected && <DlqInspectorModal record={selected} onClose={() => setSelected(null)} />}
     {log && <Modal title={log.eventType} onClose={() => setLog(null)}><pre className="payload">{JSON.stringify(log.payload, null, 2)}</pre></Modal>}
   </>

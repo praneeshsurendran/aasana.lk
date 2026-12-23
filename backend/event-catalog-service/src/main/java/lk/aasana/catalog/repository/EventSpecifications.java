@@ -2,6 +2,7 @@ package lk.aasana.catalog.repository;
 
 import lk.aasana.catalog.dto.EventQuery;
 import lk.aasana.catalog.entity.Event;
+import lk.aasana.catalog.entity.EventCategory;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.util.StringUtils;
@@ -28,7 +29,27 @@ public final class EventSpecifications {
                 predicates.add(builder.equal(event.get("venue").get("id"), filters.venueId()));
             }
             if (StringUtils.hasText(filters.search())) {
-                predicates.add(builder.like(builder.lower(event.get("title")), titlePattern(filters.search()), '!'));
+                String pattern = containsPattern(filters.search());
+                var venue = event.join("venue");
+                predicates.add(builder.or(
+                        builder.like(builder.lower(event.get("title")), pattern, '!'),
+                        builder.like(builder.lower(event.get("description")), pattern, '!'),
+                        builder.like(builder.lower(venue.get("name")), pattern, '!'),
+                        builder.like(builder.lower(venue.get("city")), pattern, '!')));
+            }
+            if (filters.category() != null) {
+                var title = builder.lower(event.<String>get("title"));
+                var category = builder.<String>selectCase();
+                for (var option : EventCategory.values()) {
+                    if (option == EventCategory.OTHER) {
+                        continue;
+                    }
+                    var keywords = option.keywords().stream()
+                            .map(keyword -> builder.like(title, containsPattern(keyword), '!'))
+                            .toArray(Predicate[]::new);
+                    category.when(builder.or(keywords), option.name());
+                }
+                predicates.add(builder.equal(category.otherwise(EventCategory.OTHER.name()), filters.category().name()));
             }
             if (filters.from() != null) {
                 predicates.add(builder.greaterThanOrEqualTo(event.<Instant>get("eventDate"), filters.from()));
@@ -40,7 +61,7 @@ public final class EventSpecifications {
         };
     }
 
-    private static String titlePattern(String search) {
+    private static String containsPattern(String search) {
         String literal = search.strip().toLowerCase(Locale.ROOT)
                 .replace("!", "!!")
                 .replace("%", "!%")

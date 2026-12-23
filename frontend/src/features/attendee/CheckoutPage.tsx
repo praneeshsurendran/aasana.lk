@@ -39,8 +39,8 @@ export default function CheckoutPage() {
   }, [discard])
   useEffect(() => {
     if (!status || status === 'PENDING') return
-    useSeatSelectionStore.getState().reset(id)
     void client.invalidateQueries({ queryKey: queryKeys.seats(id) })
+    void client.invalidateQueries({ queryKey: queryKeys.myBookings })
     if (status === 'CONFIRMED') void client.invalidateQueries({ queryKey: queryKeys.tickets })
   }, [client, status, id])
 
@@ -54,6 +54,7 @@ export default function CheckoutPage() {
         input: { eventId: id, seatIds: holds.map(hold => hold.seatId), holds },
         idempotencyKey: draft.getKey(),
       })
+      if (useSeatSelectionStore.getState().holds === draft.holds) draft.reset(id)
       assign(`/events/${id}/checkout/${placed.id}`, { replace: true })
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {

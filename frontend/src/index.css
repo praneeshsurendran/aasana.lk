@@ -203,7 +203,8 @@ table { width: 100%; border-collapse: collapse; text-align: left; font-size: .84
 th, td { padding: 12px 14px; }
 th { background: #f2f6fc; color: #344864; font-weight: 750; }
 td { border-top: 1px solid var(--border); color: #3e5271; }
-.pagination { display: flex; justify-content: end; align-items: center; gap: 11px; font-size: .85rem; margin-top: 13px; }
+.pagination { display: flex; flex-wrap: wrap; justify-content: end; align-items: center; gap: 11px; font-size: .85rem; margin-top: 13px; }
+.pagination small { color: var(--muted); }
 .modal { position: fixed; inset: 0; width: min(94vw,660px); max-height: 90vh; overflow: auto; margin: auto; border: 1px solid var(--border); border-radius: 15px; background: #fff; padding: 20px; box-shadow: 0 12px 65px #0f172a44; }
 .modal::backdrop { background: #0b1120aa; }
 .modal-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 16px; }

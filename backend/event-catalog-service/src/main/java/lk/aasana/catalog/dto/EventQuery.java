@@ -1,5 +1,6 @@
 package lk.aasana.catalog.dto;
 
+import lk.aasana.catalog.entity.EventCategory;
 import lk.aasana.catalog.entity.EventStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
@@ -12,6 +13,7 @@ import java.util.UUID;
 
 public record EventQuery(
         EventStatus status,
+        EventCategory category,
         UUID venueId,
         @Size(max = 200) String search,
         @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,

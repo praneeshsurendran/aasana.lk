@@ -23,7 +23,7 @@ Set `VITE_GOOGLE_CLIENT_ID` to enable Google Sign-In. The Google OAuth client mu
 
 Attendees reserve their seats before checkout. Checkout shows the earliest expiry and submits the selected seat and hold IDs together. Booking verifies that the holds are active and owned by the attendee before confirming them. Pending bookings poll every two seconds until resolved.
 
-The storefront uses illustrative artwork and title-based category labels because the catalog does not return media or category fields. The health page reads the configured API health endpoint.
+The storefront uses illustrative artwork and title-based categories from the catalog. Event search and category filters run on the server before paging. The venue picker searches and pages by name or city and preserves the chosen venue when moving between pages. Use **My bookings** from **My tickets** to view booking history. The health page reads the configured API health endpoint.
 
 Organizers open **Sales** from **My events**. The dashboard uses confirmed bookings within the selected date range and shows the busiest hour by ticket count and by gross booking value in Sri Lanka time. Seat occupancy uses current inventory and is independent of the sales date range. Set `EVENT_CATALOG_BASE_URL` for booking-service so it can verify event ownership. Gross booking value comes from confirmed bookings. The app has no payment settlement data.
 
