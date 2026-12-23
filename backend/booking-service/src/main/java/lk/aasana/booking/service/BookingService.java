@@ -25,8 +25,11 @@ import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -52,8 +55,28 @@ public class BookingService {
         if (seats.size() != request.seatIds().size()) {
             throw new InvalidRequestException("A booking must contain distinct seats.");
         }
-        Key key = new Key(keyId, caller.attendeeId(), signature(request.eventId(), seats));
-        return idempotency.findCached(key).orElseGet(() -> checkoutUncached(key, request.eventId(), seats, caller));
+        boolean adopt = request.holds() != null;
+        List<Hold> holds = adopt ? suppliedHolds(request, seats)
+                : seats.stream().map(seat -> new Hold(seat, UUID.randomUUID())).toList();
+        Batch batch = new Batch(request.eventId(), holds);
+        String signature = signature(request.eventId(), seats);
+        if (adopt) {
+            signature += ":holds:" + holds.stream().map(hold -> hold.seatId() + "=" + hold.holdId())
+                    .collect(Collectors.joining(","));
+        }
+        Key key = new Key(keyId, caller.attendeeId(), signature);
+        return idempotency.findCached(key).orElseGet(() -> checkoutUncached(key, batch, adopt, caller));
+    }
+
+    private static List<Hold> suppliedHolds(BookingRequest request, List<UUID> seats) {
+        List<Hold> holds = request.holds().stream()
+                .map(hold -> new Hold(hold.seatId(), hold.holdId()))
+                .sorted(Comparator.comparing(Hold::seatId)).toList();
+        if (!seats.equals(holds.stream().map(Hold::seatId).toList())
+                || holds.stream().map(Hold::holdId).distinct().count() != holds.size()) {
+            throw new InvalidRequestException("Provide one distinct hold for each selected seat.");
+        }
+        return holds;
     }
 
     public BookingResponse get(UUID id, String attendeeId, boolean admin) {
@@ -68,9 +91,8 @@ public class BookingService {
         return ledger.list(attendeeId, page, size);
     }
 
-    private BookingResponse checkoutUncached(Key key, UUID eventId, List<UUID> seats, Caller caller) {
-        Checkout booking = ledger.findByKey(key.id()).orElseGet(() ->
-                ledger.create(idempotency.reserve(key), key.id(), caller.attendeeId(), eventId, seats, caller.correlationId()));
+    private BookingResponse checkoutUncached(Key key, Batch batch, boolean adopt, Caller caller) {
+        Checkout booking = ledger.findByKey(key.id()).orElseGet(() -> startCheckout(key, batch, adopt, caller));
         if (!key.equals(keyOf(booking))) {
             throw new ConflictException("This idempotency key is already bound to a different checkout.");
         }
@@ -80,6 +102,28 @@ public class BookingService {
         }
         UUID id = booking.response().id();
         return ledger.claim(id).map(attempt -> execute(attempt, caller)).orElseGet(() -> ledger.get(id).response());
+    }
+
+    private Checkout startCheckout(Key key, Batch batch, boolean adopt, Caller caller) {
+        Map<UUID, Receipt> active = new HashMap<>();
+        if (adopt) {
+            try {
+                List<Receipt> receipts = inventory.activeHolds(batch, caller);
+                receipts.forEach(receipt -> active.put(receipt.seatId(), receipt));
+                if (receipts.size() != batch.holds().size() || batch.holds().stream()
+                        .anyMatch(hold -> !validActiveReceipt(seatRequest(batch, hold), active.get(hold.seatId())))) {
+                    throw new InventoryUnavailableException("Inventory returned an invalid hold receipt.");
+                }
+            } catch (InventoryRejectedException rejection) {
+                // A concurrent request using this key may already have confirmed the holds.
+                return ledger.findByKey(key.id()).orElseThrow(() ->
+                        new ConflictException("One or more seat holds are unavailable. Choose your seats again."));
+            } catch (InventoryUnavailableException | CallNotPermittedException exception) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "Could not verify the seat holds. Retry this checkout.", exception);
+            }
+        }
+        return ledger.create(idempotency.reserve(key), key, batch, active, caller.correlationId());
     }
 
     private BookingResponse execute(Attempt attempt, Caller caller) {
@@ -113,8 +157,7 @@ public class BookingService {
         for (Hold hold : booking.batch().holds()) {
             SeatRequest request = seatRequest(booking.batch(), hold);
             Receipt received = inventory.hold(request, caller);
-            if (!matches(request, received, HoldState.ACTIVE) || received.seatLabel() == null
-                    || received.unitPrice() == null || received.unitPrice().signum() < 0 || received.expiresAt() == null) {
+            if (!validActiveReceipt(request, received)) {
                 throw new InventoryUnavailableException("Inventory returned an invalid hold receipt.");
             }
             receipts.put(hold.seatId(), received);
@@ -129,6 +172,11 @@ public class BookingService {
                 .anyMatch(hold -> !matches(seatRequest(batch, hold), bySeat.get(hold.seatId()), HoldState.CONFIRMED))) {
             throw new InventoryUnavailableException("Inventory returned an invalid confirmation receipt.");
         }
+    }
+
+    private static boolean validActiveReceipt(SeatRequest request, Receipt receipt) {
+        return matches(request, receipt, HoldState.ACTIVE) && receipt.seatLabel() != null
+                && receipt.unitPrice() != null && receipt.unitPrice().signum() >= 0 && receipt.expiresAt() != null;
     }
 
     private static boolean matches(SeatRequest request, Receipt receipt, HoldState expected) {
@@ -196,8 +244,9 @@ public class BookingService {
     }
 
     private static Key keyOf(Checkout booking) {
-        return new Key(booking.key(), booking.response().attendeeId(),
-                signature(booking.batch().eventId(), booking.batch().holds().stream().map(Hold::seatId).toList()));
+        String signature = booking.requestSignature() != null ? booking.requestSignature()
+                : signature(booking.batch().eventId(), booking.batch().holds().stream().map(Hold::seatId).toList());
+        return new Key(booking.key(), booking.response().attendeeId(), signature);
     }
 
     private static String signature(UUID eventId, List<UUID> seats) {

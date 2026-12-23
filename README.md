@@ -57,6 +57,10 @@ Use a separate terminal for each service. Each exposes `GET /actuator/health`.
 
 All five services use the same `JWT_ISSUER`. The four resource servers validate RS256 access tokens against the issuer's `/.well-known/jwks.json`. Set `JWKS_URI` if they reach that endpoint at a different address. Booking uses `SEAT_INVENTORY_BASE_URL` to reach inventory. The environment templates provide loopback values for local development. Set `GOOGLE_CLIENT_ID` if you use Google sign-in.
 
+## Frontend
+
+Run the React storefront and role portals against the backend. See the [frontend setup guide](frontend/README.md).
+
 ## Architecture
 
 - [Backend architecture and configuration](docs/backend-architecture-specification.md)

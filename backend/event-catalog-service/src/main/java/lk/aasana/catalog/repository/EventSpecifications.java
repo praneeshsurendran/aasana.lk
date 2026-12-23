@@ -15,9 +15,12 @@ public final class EventSpecifications {
     private EventSpecifications() {
     }
 
-    public static Specification<Event> matching(EventQuery filters) {
+    public static Specification<Event> matching(EventQuery filters, String organizerId) {
         return (event, query, builder) -> {
             List<Predicate> predicates = new ArrayList<>();
+            if (organizerId != null) {
+                predicates.add(builder.equal(event.get("organizerId"), organizerId));
+            }
             if (filters.status() != null) {
                 predicates.add(builder.equal(event.get("status"), filters.status()));
             }

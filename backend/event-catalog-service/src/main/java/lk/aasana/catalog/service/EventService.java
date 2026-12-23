@@ -50,6 +50,11 @@ public class EventService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResponse<EventResponse> list(EventQuery filters) {
+        return list(filters, null);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public PageResponse<EventResponse> list(EventQuery filters, String organizerId) {
         if (filters.from() != null && filters.to() != null && !filters.from().isBefore(filters.to())) {
             throw new InvalidRequestException("'from' must be before 'to'.");
         }
@@ -59,7 +64,7 @@ public class EventService {
         }
 
         // Apply the limit before joining ticket tiers, since a single event can occupy many SQL rows.
-        Page<EventId> ids = events.findBy(EventSpecifications.matching(filters),
+        Page<EventId> ids = events.findBy(EventSpecifications.matching(filters, organizerId),
                 query -> query.as(EventId.class).page(page));
         if (ids.isEmpty()) {
             return new PageResponse<>(List.of(), ids.getNumber(), ids.getSize(),

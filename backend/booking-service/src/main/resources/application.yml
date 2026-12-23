@@ -51,6 +51,7 @@ aasana:
   booking:
     idempotency-table: ${IDEMPOTENCY_KEYS_TABLE:idempotency_keys}
     inventory-url: ${SEAT_INVENTORY_BASE_URL}
+    catalog-url: ${EVENT_CATALOG_BASE_URL:}
     inventory-token: ${BOOKING_INVENTORY_TOKEN:}
     transport: ${BOOKING_EVENT_TRANSPORT:eventbridge}
     bus: ${BOOKING_EVENT_BUS_NAME:aasana}

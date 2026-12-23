@@ -7,11 +7,13 @@ import lk.aasana.booking.dto.BookingPage;
 import lk.aasana.booking.dto.BookingResponse;
 import lk.aasana.booking.entity.Booking;
 import lk.aasana.booking.entity.BookingStatus;
+import lk.aasana.booking.idempotency.IdempotencyStore.Key;
 import lk.aasana.booking.mapper.BookingMapper;
 import lk.aasana.booking.messaging.BookingOutbox;
 import lk.aasana.booking.repository.BookingRepository;
 import lk.aasana.common.events.BookingConfirmedEvent;
 import lk.aasana.common.events.BookingFailedEvent;
+import lk.aasana.common.exception.DomainExceptions.ConflictException;
 import lk.aasana.common.exception.DomainExceptions.InvalidRequestException;
 import lk.aasana.common.exception.DomainExceptions.ResourceNotFoundException;
 import org.springframework.data.domain.PageRequest;
@@ -76,17 +78,30 @@ public class BookingLedger {
     }
 
     @Transactional
-    public Checkout create(UUID id, UUID key, String attendeeId, UUID eventId, List<UUID> seats, String correlationId) {
+    public Checkout create(UUID id, Key key, Batch batch, Map<UUID, Receipt> active, String correlationId) {
+        Instant deadline = deadline(active).orElse(null);
         int inserted = jdbc.update("""
-                INSERT INTO bookings (id, idempotency_key, attendee_id, event_id, correlation_id, status, total_amount, created_at)
-                VALUES (?, ?, ?, ?, ?, 'PENDING', 0, ?)
+                INSERT INTO bookings (id, idempotency_key, attendee_id, event_id, correlation_id, status,
+                    total_amount, created_at, request_signature, confirmation_deadline)
+                VALUES (?, ?, ?, ?, ?, 'PENDING', ?, ?, ?, ?)
                 ON CONFLICT (idempotency_key) DO NOTHING
-                """, id, key, attendeeId, eventId, correlationId, clock.instant().atOffset(ZoneOffset.UTC));
+                """, id, key.id(), key.attendeeId(), batch.eventId(), correlationId, total(active),
+                clock.instant().atOffset(ZoneOffset.UTC), key.signature(),
+                deadline == null ? null : deadline.atOffset(ZoneOffset.UTC));
         if (inserted == 1) {
-            jdbc.batchUpdate("INSERT INTO booking_seats (id, booking_id, seat_id) VALUES (?, ?, ?)",
-                    seats.stream().map(seat -> new Object[] { UUID.randomUUID(), id, seat }).toList());
+            for (Hold hold : batch.holds()) {
+                Receipt receipt = active.get(hold.seatId());
+                int added = jdbc.update("""
+                        INSERT INTO booking_seats (id, booking_id, seat_id, seat_label, unit_price)
+                        VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING
+                        """, hold.holdId(), id, hold.seatId(),
+                        receipt == null ? null : receipt.seatLabel(), receipt == null ? null : receipt.unitPrice());
+                if (added == 0) {
+                    throw new ConflictException("A seat hold is already assigned to another checkout.");
+                }
+            }
         }
-        return bookings.findByKey(key).map(this::snapshot).orElseThrow();
+        return bookings.findByKey(key.id()).map(this::snapshot).orElseThrow();
     }
 
     @Transactional
@@ -105,13 +120,11 @@ public class BookingLedger {
         if (booking == null) {
             return false;
         }
-        Instant deadline = receipts.values().stream().map(Receipt::expiresAt).min(Instant::compareTo).orElseThrow();
-        BigDecimal total = receipts.values().stream().map(Receipt::unitPrice).reduce(BigDecimal.ZERO, BigDecimal::add);
         booking.getSeats().forEach(seat -> {
             Receipt receipt = receipts.get(seat.getSeatId());
             seat.price(receipt.seatLabel(), receipt.unitPrice());
         });
-        booking.prepare(total, deadline);
+        booking.prepare(total(receipts), deadline(receipts).orElseThrow());
         return true;
     }
 
@@ -121,10 +134,10 @@ public class BookingLedger {
         if (booking == null) {
             return Optional.empty();
         }
-        booking.complete(outcome, failureCode);
+        Instant now = clock.instant();
+        booking.complete(outcome, failureCode, now);
 
         UUID messageId = UUID.randomUUID();
-        Instant now = clock.instant();
         Object event = outcome == BookingStatus.CONFIRMED
                 ? new BookingConfirmedEvent(messageId, id, booking.getEventId(), booking.getAttendeeId(),
                         booking.getSeats().stream().map(seat -> new BookingConfirmedEvent.Seat(
@@ -160,14 +173,23 @@ public class BookingLedger {
                 booking.getStatus() == BookingStatus.PENDING && token.equals(booking.getAttemptToken())).orElse(null);
     }
 
+    private static Optional<Instant> deadline(Map<UUID, Receipt> receipts) {
+        return receipts.values().stream().map(Receipt::expiresAt).min(Instant::compareTo);
+    }
+
+    private static BigDecimal total(Map<UUID, Receipt> receipts) {
+        return receipts.values().stream().map(Receipt::unitPrice).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
     private Checkout snapshot(Booking booking) {
         List<Hold> holds = booking.getSeats().stream().map(seat -> new Hold(seat.getSeatId(), seat.getId())).toList();
         return new Checkout(mapper.toResponse(booking), booking.getIdempotencyKey(),
-                booking.getCorrelationId(), booking.getConfirmationDeadline(), new Batch(booking.getEventId(), holds));
+                booking.getCorrelationId(), booking.getConfirmationDeadline(), new Batch(booking.getEventId(), holds),
+                booking.getRequestSignature());
     }
 
     public record Checkout(BookingResponse response, UUID key, String correlationId, Instant confirmationDeadline,
-                           Batch batch) {
+                           Batch batch, String requestSignature) {
     }
 
     public record Attempt(UUID token, Checkout checkout) {

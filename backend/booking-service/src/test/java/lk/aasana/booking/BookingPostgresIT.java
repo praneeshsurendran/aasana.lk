@@ -269,6 +269,35 @@ class BookingPostgresIT {
                 failed.id())).isEqualTo("BookingFailedEvent");
     }
 
+    @Test
+    void heldSeatsAreBoundToOneBookingEvenWhenInventoryReturnsTheSameActiveReceipts() throws Exception {
+        BookingRequest selection = request();
+        var holds = selection.seatIds().stream()
+                .map(seat -> new BookingRequest.HeldSeat(seat, UUID.randomUUID())).toList();
+        BookingRequest input = new BookingRequest(selection.eventId(), selection.seatIds(), holds);
+        when(inventory.activeHolds(any(), any())).thenAnswer(invocation -> {
+            Batch batch = invocation.getArgument(0);
+            return batch.holds().stream()
+                    .map(hold -> receipt(new SeatRequest(batch.eventId(), hold.seatId(), hold.holdId()), HoldState.ACTIVE))
+                    .toList();
+        });
+        when(inventory.confirm(any(), any())).thenAnswer(invocation -> confirmed(invocation.getArgument(0)));
+
+        UUID key = UUID.randomUUID();
+        BookingResponse first = response(checkout(key, input, ATTENDEE).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.totalAmount").value(48.5)));
+        BookingRequest reordered = new BookingRequest(input.eventId(), input.seatIds().reversed(), holds.reversed());
+        assertThat(response(checkout(key, reordered, ATTENDEE).andExpect(status().isCreated()))).isEqualTo(first);
+        checkout(key, selection, ATTENDEE).andExpect(status().isConflict());
+
+        UUID duplicateKey = UUID.randomUUID();
+        checkout(duplicateKey, input, ATTENDEE).andExpect(status().isConflict());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM bookings WHERE idempotency_key = ?", Integer.class,
+                duplicateKey)).isZero();
+        verify(inventory, never()).hold(any(), any());
+        verify(inventory).confirm(any(), any());
+    }
+
     private void mockHolds() {
         when(inventory.hold(any(), any())).thenAnswer(invocation -> receipt(invocation.getArgument(0), HoldState.ACTIVE));
     }

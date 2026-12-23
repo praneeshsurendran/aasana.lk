@@ -154,6 +154,7 @@ class Backend:
             "BOOKING_EVENTS_QUEUE_URL": self.queue, "BOOKING_DLQ_URL": dlq, "BOOKING_INVENTORY_TOKEN": secrets.token_hex(32),
         }
         self.ports = {name: available_port() for name in SERVICES}
+        environment["EVENT_CATALOG_BASE_URL"] = self.url("catalog", "")
         environment["SEAT_INVENTORY_BASE_URL"] = self.url("inventory", "")
         environment["JWT_ISSUER"] = self.url("auth", "")
         java_home = os.environ.get("JAVA_HOME")

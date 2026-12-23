@@ -61,6 +61,15 @@ public class SeatInventoryService {
         return transactions.replay(request, userId).orElseGet(() -> createHold(request, userId));
     }
 
+    @Transactional(readOnly = true)
+    public List<HoldResponse> activeHolds(BatchSeatRequest batch, String userId) {
+        return batch.orderedRequests().stream()
+                .map(request -> transactions.replay(request, userId)
+                        .filter(hold -> hold.status() == HoldStatus.ACTIVE)
+                        .orElseThrow(() -> new ConflictException("A requested seat hold is no longer active.")))
+                .toList();
+    }
+
     public HoldResponse confirm(SeatHoldRequest request, String userId) {
         return finish(request, userId, HoldStatus.CONFIRMED);
     }

@@ -61,6 +61,15 @@ public class SeatInventoryController {
         return service.hold(request, subject(jwt, user));
     }
 
+    @PostMapping("/api/seats/holds/active")
+    @PreAuthorize("hasRole('ATTENDEE')")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(description = "Reads active holds for the authenticated attendee without extending them.")
+    public List<HoldResponse> activeHolds(@Valid @RequestBody BatchSeatRequest request,
+                                          @AuthenticationPrincipal Jwt jwt, Authentication user) {
+        return service.activeHolds(request, subject(jwt, user));
+    }
+
     @PostMapping("/api/seats/confirm")
     @PreAuthorize("hasRole('ATTENDEE')")
     @SecurityRequirement(name = "bearerAuth")

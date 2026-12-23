@@ -53,6 +53,12 @@ public class SeatInventoryClient {
 
     @CircuitBreaker(name = SERVICE)
     @Retry(name = SERVICE)
+    public List<Receipt> activeHolds(Batch booking, Caller caller) {
+        return invoke(() -> request("/api/seats/holds/active", booking, caller, false).retrieve().body(RECEIPTS));
+    }
+
+    @CircuitBreaker(name = SERVICE)
+    @Retry(name = SERVICE)
     public List<Receipt> confirm(Batch booking, Caller caller) {
         return invoke(() -> request("/api/seats/confirm-batch", booking, caller, true).retrieve().body(RECEIPTS));
     }

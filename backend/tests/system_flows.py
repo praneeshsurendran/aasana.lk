@@ -112,6 +112,79 @@ class SystemFlows(unittest.TestCase):
 
         self.assertEqual(booking["id"], eventually(issued, "ticket visible to its JWT owner")[0]["bookingId"])
 
+    def test_checkout_confirms_browser_holds_for_their_owner(self):
+        event_id, _ = self.event()
+        seats = self.available_seats(event_id, 2)
+        credentials = {
+            "email": f"{uuid4()}@example.com", "password": "system-test-password", "fullName": "Hold Owner",
+        }
+        owner = self.assert_response(self.backend.request("auth", "/api/auth/register", method="POST", body=credentials), 201)
+        bearer = {"Authorization": "Bearer " + owner["accessToken"]}
+        holds = [{"seatId": seat["id"], "holdId": str(uuid4())} for seat in seats]
+        for hold in holds:
+            held = self.assert_response(self.backend.request("inventory", "/api/seats/hold", method="POST",
+                                        body={"eventId": event_id, **hold}, headers=bearer), 200)
+            self.assertEqual(hold["holdId"], held["holdId"])
+            self.assertEqual("ACTIVE", held["status"])
+
+        payload = {"eventId": event_id, "seatIds": [hold["seatId"] for hold in holds], "holds": holds}
+        self.assert_response(self.attendee("booking", "/api/bookings", "different-attendee", method="POST", body=payload,
+                                          headers={"Idempotency-Key": str(uuid4())}), 409)
+        key = str(uuid4())
+
+        def checkout(input, booking_key, status):
+            return self.assert_response(self.backend.request("booking", "/api/bookings", method="POST", body=input,
+                                        headers=bearer | {"Idempotency-Key": booking_key}), status)
+
+        confirmed = checkout(payload, key, 201)
+        self.assertEqual("CONFIRMED", confirmed["status"])
+        self.assertEqual(owner["user"]["id"], confirmed["attendeeId"])
+        self.assertEqual(confirmed, checkout(payload | {"holds": holds[::-1]}, key, 201))
+        checkout(payload, str(uuid4()), 409)
+        checkout(payload | {"holds": holds[:1]}, str(uuid4()), 400)
+
+        def issued():
+            page = self.assert_response(self.backend.request("tickets", "/api/tickets/me", headers=bearer), 200)
+            return [item for item in page["content"] if item["bookingId"] == confirmed["id"]]
+
+        self.assertEqual(2, len(eventually(lambda: len(issued()) == 2 and issued(), "both selected tickets")))
+
+    def test_organizer_sales_reports_confirmed_bookings_and_enforces_event_ownership(self):
+        event_id, _ = self.event()
+        seats = self.available_seats(event_id, 2)
+        path = f"/api/bookings/events/{event_id}/sales?days=7"
+
+        def sales(user, role="ORGANIZER"):
+            return self.backend.request("booking", path, user=user, role=role)
+
+        self.assert_response(self.backend.request("booking", path), 401)
+        self.assert_response(sales("different-organizer"), 404)
+        self.assert_response(sales("attendee", "ATTENDEE"), 403)
+        self.assert_response(self.backend.request("booking", path.replace("days=7", "days=91"),
+                                                  user="organizer", role="ORGANIZER"), 400)
+
+        mine = self.assert_response(self.backend.request("catalog", "/api/events/mine?size=100",
+                                                         user="organizer", role="ORGANIZER"), 200)
+        self.assertIn(event_id, [event["id"] for event in mine["content"]])
+        other = self.assert_response(self.backend.request("catalog", "/api/events/mine",
+                                                          user="different-organizer", role="ORGANIZER"), 200)
+        self.assertEqual([], other["content"])
+
+        empty = self.assert_response(sales("organizer"), 200)
+        self.assertIsNone(empty["peakHour"])
+        self.assertEqual({"bookings": 0, "tickets": 0, "revenue": 0}, empty["totals"])
+
+        confirmed = self.checkout(event_id, [seat["id"] for seat in seats], "buyer", str(uuid4()), 201)
+        report = self.assert_response(sales("organizer"), 200)
+        self.assertEqual("Asia/Colombo", report["zone"])
+        self.assertEqual(7, len(report["daily"]))
+        self.assertEqual(24, len(report["hourly"]))
+        self.assertEqual({"bookings": 1, "tickets": 2, "revenue": confirmed["totalAmount"]}, report["totals"])
+        self.assertEqual(report["totals"], report["peakHour"]["totals"])
+        self.assertEqual(report["peakHour"], report["peakRevenueHour"])
+        self.assertEqual(2, sum(hour["totals"]["tickets"] for hour in report["hourly"]))
+        self.assertEqual(confirmed["totalAmount"], sum(day["totals"]["revenue"] for day in report["daily"]))
+
     def test_competing_checkouts_cannot_sell_the_same_seat(self):
         event_id, _ = self.event()
         seat_id = self.available_seats(event_id, 1)[0]["id"]

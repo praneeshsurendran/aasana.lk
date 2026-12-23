@@ -14,7 +14,7 @@ The **aasana.lk** frontend is a modern, role-based **Single Page Application (SP
 
 * **Strict Layer Separation:** Raw HTTP logic (`src/api/`) contains zero React or Query hooks; data-fetching hooks (`src/queries/`) wrap the API layer; UI components consume hooks and stores cleanly.
 * **Resilient Flash-Sale UX:** Built-in idempotent checkout, 10-minute live seat-hold countdowns, `409 Conflict` seat-collision handling, and smart booking-status polling.
-* **Mock-First Development:** Controlled via `VITE_USE_MOCKS=true` and `VITE_MOCK_AUTH=true` so all 4 role portals and interactive seat maps can be developed and tested independently of live backend services.
+* **Live API Integration:** The storefront and role portals use the Spring Boot APIs. Vite proxies local requests to the configured service addresses. Automated tests isolate API calls in the test suites.
 
 ---
 
@@ -39,7 +39,7 @@ The **aasana.lk** frontend is a modern, role-based **Single Page Application (SP
    * **Sticky Navbar:** `aasana.lk` branding, category quick links (`Events`, `Concerts`, `Theatre`, `Sports`), global search trigger, role-specific portal link, and `Sign In` / user avatar menu.
    * **Full-Width Hero Carousel:** Featured event banners with dark gradient overlays, event metadata, and primary `Buy Tickets` CTA.
    * **Floating Search & Category Bar:** Keyword search (event, artist, venue) + horizontally scrollable category pills (`All Events`, `Concerts`, `Theatre`, `Sports`, `Comedy`, `Festivals`).
-   * **Responsive 4-Column Event Grid:** "Trending Now" and "Upcoming Events" sections with `rounded-2xl` poster cards (`3:4` / `16:9`), date/venue metadata, starting LKR price, and direct booking CTA.
+   * **Responsive 4-Column Event Grid:** "Featured Events" and "Upcoming Events" sections with `rounded-2xl` poster cards (`3:4` / `16:9`), date/venue metadata, starting LKR price, and direct booking CTA.
 2. **Interactive Seat Selection (`SeatSelectionPage` & `InteractiveSeatMap`):**
    * Curved **STAGE** banner at the top of the venue floor plan.
    * Grouped sections & pricing tiers (e.g., `VIP Front — LKR 12,000`, `Gold — LKR 7,500`, `Balcony — LKR 4,000`) with row labels (`A`, `B`, `C`...) and clickable `SeatNode` icons.
@@ -61,7 +61,9 @@ frontend/
 ├── package.json
 ├── tsconfig.json                              # Strict TypeScript config
 ├── vite.config.ts                             # Vite 8 + Tailwind v4 + chunking config
-├── .env.example                               # VITE_API_BASE_URL, VITE_GOOGLE_CLIENT_ID, VITE_USE_MOCKS, VITE_MOCK_AUTH
+├── .env.example                               # VITE_API_BASE_URL, VITE_GOOGLE_CLIENT_ID, DEV_*_URL
+├── vitest.config.ts                           # Separate unit, component, and integration projects
+├── tests/                                     # Test suites and shared browser setup
 └── src/
     ├── main.tsx                               # Entry point
     ├── index.css                              # Tailwind CSS v4 imports & theme tokens
@@ -118,8 +120,7 @@ frontend/
     │   ├── auth/
     │   │   ├── LoginPage.tsx                  # Email/Password + Continue with Google
     │   │   ├── RegisterPage.tsx
-    │   │   ├── RoleGuard.tsx                  # Route-level RBAC enforcement
-    │   │   └── DevRoleSwitcher.tsx            # Active ONLY when VITE_MOCK_AUTH=true
+    │   │   └── RoleGuard.tsx                  # Route-level RBAC enforcement
     │   ├── attendee/                          # ROLE_ATTENDEE
     │   │   ├── HomePage.tsx
     │   │   ├── EventDetailsPage.tsx
@@ -128,6 +129,8 @@ frontend/
     │   │   └── MyTicketsPage.tsx
     │   ├── organizer/                         # ROLE_ORGANIZER
     │   │   ├── OrganizerDashboardPage.tsx
+    │   │   ├── EventSalesPage.tsx             # Confirmed value, sales peaks, and live occupancy
+    │   │   ├── SalesBarChart.tsx
     │   │   ├── EventFormModal.tsx
     │   │   └── TierPricingPanel.tsx
     │   ├── venue-staff/                       # ROLE_VENUE_STAFF
@@ -150,11 +153,6 @@ frontend/
     │   ├── booking.types.ts
     │   ├── ticketAudit.types.ts
     │   └── problemDetail.types.ts             # RFC 7807 error contract
-    │
-    ├── mocks/                                 # Mock-First Data Layer (VITE_USE_MOCKS=true)
-    │   ├── mockEvents.ts
-    │   ├── mockSeats.ts
-    │   └── mockTicketsAudit.ts
     │
     └── utils/                                 # Pure Helper Functions
         ├── constants.ts
@@ -183,6 +181,10 @@ frontend/
 
 ---
 
+### Organizer sales
+
+The organizer portal lists events owned by the authenticated user through `GET /api/events/mine`. Each event has a sales dashboard backed by `GET /api/bookings/events/{eventId}/sales?days=30`. The dashboard charts daily ticket sales and gross booking value, shows the actual peak hours in Sri Lanka time, and reads current section occupancy from seat inventory.
+
 ## 5. Core Engineering Patterns & Edge-Case Handling
 
 ### A. Idempotent Checkout Flow
@@ -194,6 +196,9 @@ frontend/
 5. The key is cleared only after the booking succeeds or the user modifies their seat selection.
 
 ### B. Seat-Collision (`409 Conflict`) & Hold Expiry
+
+The frontend holds each selected seat before checkout and displays the earliest expiry returned by inventory. Checkout sends the seat IDs and a matching `holds` list of `{ seatId, holdId }` pairs. Booking verifies the holds with inventory and confirms them as a batch.
+
 
 * If two attendees click the same seat simultaneously, the losing request receives an RFC 7807 `409 Conflict` response.
 * The frontend displays a clear toast notification (*"Seat A-04 was just reserved by another attendee"*), removes the seat from `useSeatSelectionStore`, and immediately invalidates the `['seats', eventId]` query to refresh the map.
@@ -240,7 +245,7 @@ frontend/
 ## 8. Testing & CI/CD Pipeline
 
 * **Automated Testing:**
-  * **Unit & Component Tests:** Vitest + React Testing Library for `InteractiveSeatMap` selection/409 handling, `HoldCountdownTimer`, `RoleGuard`, and `idempotency.ts`.
+  * Run `npm run test:unit` for utility tests in Node, `npm run test:components` for UI behavior in jsdom, and `npm run test:integration` for the seat-hold query with a mocked API. All suites live under [`frontend/tests/`](../frontend/tests/README.md) and run together with `npm test`.
   * **Type Safety:** `tsc --noEmit` enforced in CI to catch DTO mismatches early.
 * **GitHub Actions Deployment:**
   1. Trigger on push to `main` (scoped to `frontend/**`).

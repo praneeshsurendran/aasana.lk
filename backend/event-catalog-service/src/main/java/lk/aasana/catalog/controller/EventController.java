@@ -45,6 +45,14 @@ public class EventController {
         return service.list(query);
     }
 
+    @GetMapping("/mine")
+    @PreAuthorize("hasRole('ORGANIZER')")
+    @SecurityRequirement(name = "bearerAuth")
+    public PageResponse<EventResponse> mine(@ParameterObject @ModelAttribute @Valid EventQuery query,
+                                            @AuthenticationPrincipal Jwt jwt, Authentication user) {
+        return service.list(query, subject(jwt, user));
+    }
+
     @GetMapping("/{id}")
     @PreAuthorize("permitAll()")
     public EventResponse get(@PathVariable UUID id) {
